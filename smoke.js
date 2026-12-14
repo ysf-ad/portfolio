@@ -21,8 +21,8 @@
   // ?levels=3 (number of opacity steps)
   const query = new URLSearchParams(location.search);
   const ditherParam = query.get("dither");
-  const DITHER_CSS_PX = ditherParam === "off" || ditherParam === "0" ? 0 : Math.max(1, Number(ditherParam) || 4);
-  const DITHER_LEVELS = Math.max(2, Number(query.get("levels")) || 5);
+  const DITHER_CSS_PX = ditherParam === "off" || ditherParam === "0" ? 0 : Math.max(1, Number(ditherParam) || 3);
+  const DITHER_LEVELS = Math.max(2, Number(query.get("levels")) || 7);
   // smoke source: a line across the top (default) or the original single jet (?source=jet)
   const LINE_SOURCE = query.get("source") !== "jet";
 
@@ -155,25 +155,35 @@
       }
       void main() {
         // dithering: sample the smoke once per chunky pixel block, then quantise its opacity with the Bayer matrix
-        vec2 uvQ = ditherPx > 0.0 ? (floor(gl_FragCoord.xy / ditherPx) + 0.5) * ditherPx / resolution : vUv;
-        vec3 dye = texture(uTexture, uvQ).rgb;
+        vec2 cell = floor(gl_FragCoord.xy / max(1.0, ditherPx));
+        vec2 uv = ditherPx > 0.0 ? (cell + 0.5) * ditherPx / resolution : vUv;
+        vec3 dye = texture(uTexture, uv).rgb;
         float density = max(dye.r, max(dye.g, dye.b));
         vec3 hue = dye / max(density, 0.0001);
-        float a = 1.0 - exp(-density * 1.6);
-        a *= mix(1.0, 0.45, dark); // dark mode: the glow is dimmed so light text stays readable when smoke passes behind it
-        vec3 page = mix(vec3(0.984, 0.984, 0.98), vec3(0.067, 0.067, 0.075), dark);
-        vec3 light = mix(page, hue, a * 0.82);
-        vec3 glow = page + hue * a * 0.9;
-        vec3 col = mix(light, glow, dark);
-        if (ditherPx > 0.0) {
-          float t = bayer8(floor(gl_FragCoord.xy / ditherPx));
-          float aq = floor(a * ditherLevels + t) / ditherLevels; // 0..1 in ditherLevels steps, ordered pattern
-          vec3 lightQ = mix(page, hue, aq * 0.82);
-          vec3 glowQ = page + hue * aq * 0.9;
-          col = mix(lightQ, glowQ, dark);
-        } else {
-          col += (hash(floor(gl_FragCoord.xy)) - 0.5) * 0.06 * a;
-        }
+        float ink = 1.0 - exp(-density * 1.45);
+        // A quiet contour underneath the fluid keeps the first frame composed.
+        float x = uv.x;
+        float y = 1.0 - uv.y;
+        float ridge = 0.29 + 0.14*sin(x*7.5+1.7) + 0.042*sin(x*16.0+ink);
+        float band = exp(-pow(abs(y-ridge)*5.1,2.0));
+        float halo = exp(-pow(abs(y-ridge)*2.6,2.0));
+        float weight = smoothstep(0.13,0.85,x) * (1.0-smoothstep(0.54,0.94,y));
+        float a = clamp(0.52*ink + 0.31*band + 0.23*halo,0.0,1.0);
+        float q = floor(a*ditherLevels + bayer8(cell))/ditherLevels;
+        // Sparse, fixed marks fade with the moving cloud.
+        vec2 tile = gl_FragCoord.xy / max(1.0, 4.0*ditherPx);
+        vec2 mark = abs(fract(tile)-0.5);
+        float crossInk = (1.0-smoothstep(0.045,0.095,min(mark.x,mark.y))) *
+                         (1.0-smoothstep(0.20,0.26,max(mark.x,mark.y)));
+        float glint = smoothstep(0.82,1.0,hash(floor(tile))) * crossInk;
+        float pixel = ditherPx > 0.0 ? mix(a,q,0.52)+glint*a*0.45 : a;
+        float t = smoothstep(0.43,0.95,x+0.14*sin(y*6.0+ink*2.0));
+        vec3 cool = mix(vec3(0.46,0.51,1.0),vec3(0.30,0.56,0.98),dark);
+        vec3 tint = mix(cool,vec3(0.73,0.37,0.98),smoothstep(0.05,0.65,t));
+        tint = mix(tint,mix(vec3(1.0,0.50,0.46),vec3(0.54,0.42,1.0),dark),smoothstep(0.64,1.0,t));
+        tint = mix(tint,hue,mix(0.25,0.09,dark)*ink);
+        vec3 page = mix(vec3(0.984,0.984,0.980),vec3(0.067,0.067,0.075),dark);
+        vec3 col = mix(page,tint,pixel*(0.07+0.59*weight)*mix(1.0,0.96,dark));
         outColor = vec4(col, 1.0);
       }`),
   };
@@ -429,7 +439,7 @@
     const speed = 30 - 6 * eased;
     const flat = [];
     for (const c of palette) flat.push(c[0], c[1], c[2]);
-    const lineFrom = 0.0, lineTo = 1.0;
+    const lineFrom = 0.28, lineTo = 1.0;
     let u = use("lineSplat");
     gl.uniform1f(u.lineY, 1.02);
     gl.uniform1f(u.radius, 0.0035 + 0.0045 * eased);
@@ -534,6 +544,7 @@
       frame = 0;
       return;
     }
+    if (now - lastTime < 1000 / 45 && visible && !document.hidden && !reduceMotion.matches) { frame = requestAnimationFrame(loop); return; }
     const dt = Math.min((now - lastTime) / 1000, 1 / 30);
     lastTime = now;
     advance(dt);
@@ -541,7 +552,7 @@
     frame = visible && !document.hidden && !reduceMotion.matches ? requestAnimationFrame(loop) : 0;
   }
   function start() {
-    if (!frame && !reduceMotion.matches) {
+    if (!frame && visible && !document.hidden && !reduceMotion.matches) {
       lastTime = performance.now();
       frame = requestAnimationFrame(loop);
     }
@@ -550,7 +561,7 @@
   // the page opens with clean air and the smoke arrives; for reduced motion, simulate ahead to a finished still frame
   function warmUp() {
     if (!resize()) return false;
-    if (reduceMotion.matches) for (let i = 0; i < 420; i++) advance(1 / 60);
+    // The initial contour is the still artwork for reduced motion.
     render();
     return true;
   }
