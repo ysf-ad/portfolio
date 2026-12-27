@@ -75,17 +75,16 @@ header nav{width:100%}.theme-toggle{margin-left:auto}
 .paper,.service{grid-template-columns:1fr;gap:5px}.paper h3{font-size:16px;text-wrap:pretty}
 .publications{gap:24px}.byline{line-height:1.55;text-wrap:balance}.role{display:block;margin:3px 0}.identity{min-height:112px}
 }
-.writing-strip{display:flex;align-items:baseline;gap:26px;border-top:1px solid var(--rule);padding:20px 0 22px}
-.writing-label{font:italic 20px/1.2 Georgia,serif;letter-spacing:-.02em}
-.writing-current{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
-.writing-current a{display:block;padding:0 17px;font:17px/1.25 Georgia,serif;letter-spacing:-.018em;overflow-wrap:anywhere}
+.writing-strip{display:flex;align-items:center;gap:18px;border-top:1px solid var(--rule);padding:10px 0}
+.writing-label{font:italic 16px/1.2 Georgia,serif}
+.writing-current{flex:1;min-width:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.writing-current a{align-content:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding:0 12px;font:15px/1.2 Georgia,serif;overflow-wrap:anywhere}
 .writing-current a:first-child{padding-left:0}
 .writing-current a:last-child{padding-right:0}
 .writing-current a+a{border-left:1px solid var(--rule)}
-.writing-current time{display:block;font:13px/1.3 Georgia,serif;letter-spacing:0;margin-bottom:5px;padding:0}
 @media(max-width:680px){
-  .writing-strip{display:block;padding:15px 0}
-  .writing-current{margin-top:12px;grid-auto-columns:75%;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;padding-bottom:6px}
+  .writing-strip{gap:12px;padding:8px 0}
+  .writing-current{grid-auto-columns:85%;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
   .writing-current a{scroll-snap-align:start}
   .writing-current a:focus-visible{outline-offset:-2px}
 }
@@ -135,17 +134,11 @@ header nav{width:100%}.theme-toggle{margin-left:auto}
   }
   const latest = [...posts].sort((a,b) => (b[1].date || 0) - (a[1].date || 0)).slice(0,3);
   if (!latest.length) return;
-  const format = new Intl.DateTimeFormat('en-CA', {month:'short', day:'numeric', timeZone:'America/Toronto'});
   const links = latest.map(([path, post]) => {
     const link = document.createElement('a');
     link.href = path;
-    if (Number.isFinite(post.date)) {
-      const time = document.createElement('time');
-      time.dateTime = new Date(post.date).toISOString();
-      time.textContent = format.format(post.date);
-      link.append(time);
-    }
-    link.append(post.title);
+    link.title = post.title;
+    link.textContent = post.title;
     return link;
   });
   document.querySelector('.writing-current').replaceChildren(...links);
