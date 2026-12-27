@@ -75,6 +75,22 @@ header nav{width:100%}.theme-toggle{margin-left:auto}
 .paper,.service{grid-template-columns:1fr;gap:5px}.paper h3{font-size:16px;text-wrap:pretty}
 .publications{gap:24px}.byline{line-height:1.55;text-wrap:balance}.role{display:block;margin:3px 0}.identity{min-height:112px}
 }
+.writing-strip{display:flex;align-items:center;gap:18px;border-top:1px solid var(--rule);padding:10px 0;font-size:14px;line-height:1.45}
+.writing-label{display:flex;align-items:center;gap:8px;color:var(--link);font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.writing-label:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.writing-current{flex:1;display:flex;align-items:center;gap:16px;justify-content:space-between;min-width:0}
+.writing-current a{font-weight:500;overflow-wrap:anywhere}
+.writing-current time{font-size:12px;white-space:nowrap;padding:0}
+.writing-controls:not([hidden]){display:flex;gap:2px;margin-right:-7px}
+.writing-controls button{width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
+.writing-controls button:hover{background:color-mix(in srgb,var(--link) 9%,transparent)}
+@media(max-width:680px){
+.writing-strip{display:grid;grid-template-columns:1fr auto;gap:1px 12px;padding:7px 0 15px}
+.writing-current{display:contents}
+.writing-current a{grid-column:1/-1;grid-row:2}
+.writing-current time{display:none}
+.writing-controls button{width:42px;height:42px}
+}
 </style>
 <body>
 <div class="sky" aria-hidden="true"><canvas class="shader"></canvas></div>
@@ -85,6 +101,17 @@ header nav{width:100%}.theme-toggle{margin-left:auto}
 <div class="hero"><h1 class="name">Yousif Aldakoki</h1>
 <p class="bio">I study software engineering at York University in Toronto. My work spans machine learning research, software for businesses, and open-source tools.</p>
 <div class="links"><a href="mailto:yousifaldakoki@gmail.com">Email</a><a href="https://github.com/ysf-ad">GitHub</a><a href="https://linkedin.com/in/yousif-aldakoki">LinkedIn</a></div></div>
+<aside class="writing-strip" aria-label="Recent writing">
+  <a class="writing-label" href="/blog">Writing</a>
+  <div class="writing-current" aria-live="polite" aria-atomic="true">
+    <a href="/blog">Read the latest posts ↗</a>
+    <time hidden></time>
+  </div>
+  <div class="writing-controls" hidden>
+    <button type="button" aria-label="Previous post"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M17 10H3m6-6-6 6 6 6"/></svg></button>
+    <button type="button" aria-label="Next post"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></button>
+  </div>
+</aside>
 <section><div class="row"><h2>Research</h2></div>
 <ol class="publications">
 <li class="paper"><div class="venue">TNNLS 2026</div><div><h3><a href="https://ieeexplore.ieee.org/document/11713348">IQ-CMAE: Multi-modal Contrastive Masked Autoencoder for <span style="white-space:nowrap">IQ-based</span> Signal Classification</a></h3><div class="byline"><strong>Y.&nbsp;Al-dakoki</strong>, J.&nbsp;Gill, S.&nbsp;Akbar, L.&nbsp;M.&nbsp;Monteforte, L.&nbsp;Chiaraviglio, H.&nbsp;Tabassum</div><p><a href="https://ieeexplore.ieee.org/document/11713348">Paper ↗</a><a href="https://github.com/ysf-ad/iq-cmae">Code ↗</a><a href="https://doi.org/10.1109/TNNLS.2026.3728415">DOI</a></p></div></li>
@@ -97,6 +124,48 @@ header nav{width:100%}.theme-toggle{margin-left:auto}
 <div class="job"><time>Jun 2024 – Present</time><div><h3>DigitMakers <span class="role">Software Developer, part-time</span></h3><p>I develop integrations, internal tools, and automation for e-commerce and production.</p></div></div></section></main>
 <footer><span>© 2026 Yousif Aldakoki</span><a href="mailto:yousifaldakoki@gmail.com">yousifaldakoki@gmail.com</a></footer></div>
 <dialog><button autofocus>Close ×</button><section class="pan"><div><img alt=""></div></section></dialog>
+<script>
+(async () => {
+  if (!location.protocol.startsWith('http')) return;
+  const response = await fetch('/blog/rss.xml', {credentials:'omit'});
+  if (!response.ok) return;
+  const feed = new DOMParser().parseFromString(await response.text(), 'application/xml');
+  if (feed.querySelector('parsererror')) return;
+  const posts = new Map();
+  for (const item of feed.querySelectorAll('channel > item')) {
+    const title = item.querySelector('title')?.textContent.trim();
+    const link = item.querySelector('link')?.textContent.trim();
+    if (!title || !link) continue;
+    let url;
+    try { url = new URL(link, location.origin); } catch { continue; }
+    if (url.origin !== location.origin || !/^\/blog\/.+/.test(url.pathname)) continue;
+    const date = Date.parse(item.querySelector('pubDate')?.textContent);
+    posts.set(url.pathname, {title, date});
+  }
+  const latest = [...posts].sort((a,b) => (b[1].date || 0) - (a[1].date || 0)).slice(0,5);
+  if (!latest.length) return;
+  const title = document.querySelector('.writing-current a');
+  const time = document.querySelector('.writing-current time');
+  const controls = document.querySelector('.writing-controls');
+  const format = new Intl.DateTimeFormat('en-CA', {month:'short', day:'numeric', timeZone:'America/Toronto'});
+  let index = 0;
+  function show(step) {
+    index = (index + step + latest.length) % latest.length;
+    const [path, post] = latest[index];
+    title.href = path;
+    title.textContent = post.title;
+    time.hidden = !Number.isFinite(post.date);
+    if (!time.hidden) {
+      time.dateTime = new Date(post.date).toISOString();
+      time.textContent = format.format(post.date);
+    }
+  }
+  show(0);
+  controls.hidden = latest.length < 2;
+  controls.firstElementChild.onclick = () => show(-1);
+  controls.lastElementChild.onclick = () => show(1);
+})().catch(() => { /* Keep the Writing archive link when RSS is unavailable. */ });
+</script>
 <script>
 const q=s=>document.querySelector(s),all=s=>document.querySelectorAll(s);
 const toggle=q('.theme-toggle'),root=document.documentElement;
